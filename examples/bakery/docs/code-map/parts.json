@@ -1,0 +1,11 @@
+{
+  "project": "Bake & Take (demo)",
+  "include": ["src"],
+  "parts": [
+    {"id": "kitchen", "name": "Kitchen", "desc": "What the bakers use: this morning's stock and the list of pickups to get ready.", "match": "kitchen|stock|order-board"},
+    {"id": "pay", "name": "Checkout & pay", "desc": "Phone number, pickup time and card payment.", "match": "checkout|payment|pickup-picker"},
+    {"id": "order", "name": "Ordering", "desc": "The basket and placing a pre-order.", "match": "order|cart|notification"},
+    {"id": "menu", "name": "Menu", "desc": "Today's bakes, prices and what's sold out.", "match": "menu|app/page"}
+  ],
+  "shared_desc": "Pieces everything uses: the button, money and time helpers, the data store."
+}

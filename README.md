@@ -10,6 +10,14 @@ behind the scenes. Keep tapping until you're reading real code, with its explana
 
 It reads your code. It never changes it.
 
+![The parts of a demo bakery app, each showing how much of it is commented](docs/map-overview.png)
+
+*Your app as its parts. The lines show which parts depend on each other.*
+
+![Tapping down to one function: its comment, what it calls, what calls it, and its code](docs/map-function.png)
+
+*Tap down to a single function to see its explanation next to the real code.*
+
 ## Why
 
 Sloppy code is invisible until a bug bites. The most common kind is code nobody explained: functions with no
@@ -17,6 +25,8 @@ comment saying what they do or why. On the map you can't miss it:
 
 - every function shows a **green dot** (it has a comment) or an **orange ring** ("Not commented"),
 - every part of your app shows **what share of it is commented**, e.g. "Admin · 31% commented".
+
+![A function with no comment, marked Not commented](docs/map-not-commented.png)
 
 Nobody tells you how your AI must write code. But once you've seen a field of orange rings, you'll probably ask it
 to explain itself better, and the next map will show whether it did.
@@ -76,6 +86,9 @@ Open Claude Code in your project and say:
 - "Make a code map of this project."
 - "I don't code. Show me how my app is built."
 - "How well is my code commented?"
+
+Want to try it before pointing it at your own project? `examples/bakery` is a tiny made-up app (the one in the
+pictures above). Ask Claude to "make a code map of examples/bakery".
 
 The first time, Claude proposes names for your app's parts and writes them to `docs/code-map/parts.json`. Change
 any name you don't like; the map uses your words. After that, say "rebuild the code map" after any work session.
