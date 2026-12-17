@@ -1,0 +1,14 @@
+{
+  "name": "code-map",
+  "owner": { "name": "SSRahman083" },
+  "description": "See and explore your app's code without being a developer.",
+  "plugins": [
+    {
+      "name": "code-map",
+      "source": "./",
+      "description": "A clickable, layer-by-layer map of your codebase in your app's own words, with each function's comment (or 'Not commented') beside the real code. No AI tokens to build; never edits your code.",
+      "version": "0.1.0",
+      "license": "MIT"
+    }
+  ]
+}

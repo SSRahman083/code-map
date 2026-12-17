@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__PROJECT__ code map</title>
+<meta name="claude:search" content="An interactive map of an app's code for people who don't code. Parts of the app grow, on tap, into screens, screen pieces, behind-the-scenes work and helpers, then files and functions, each with its own comment or a 'not commented' mark and the actual code.">
+<style>
+  :root{color-scheme:light;--paper:#f6f4ef;--card:#fffdf9;--ink:#1d1f1e;--muted:#6b6f6c;--line:#e3dfd6;
+    --lit:#1f6f5c;--lit-soft:#e3f0ec;--warn:#a4560c;--warn-soft:#fbefe2;--code:#f3f1ec}
+  *{box-sizing:border-box;min-width:0}
+  html,body{height:100%}
+  body{margin:0;background:var(--paper);color:var(--ink);overflow:hidden;
+    font:15px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
+  header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+  header h1{font-size:17px;margin:0;font-weight:650}
+  .sum{color:var(--muted);font-size:13px}
+  .legend{font-size:12px;color:var(--muted);display:flex;gap:12px;align-items:center}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin-right:4px}
+  .dot.c{background:var(--lit)} .dot.n{background:#fff;border:2px solid var(--warn)}
+  .search{margin-left:auto;position:relative}
+  .search input{font:inherit;font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;width:230px;background:#fff}
+  .search input:focus-visible,button:focus-visible{outline:2px solid var(--lit);outline-offset:2px}
+  .hits{position:absolute;right:0;top:calc(100% + 4px);width:320px;background:#fff;border:1px solid var(--line);border-radius:8px;
+    box-shadow:0 8px 24px rgba(0,0,0,.08);z-index:5;display:none;max-height:320px;overflow:auto}
+  .hits button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;font:inherit;cursor:pointer}
+  .hits button:hover,.hits button:focus-visible{background:var(--lit-soft)}
+  .hits small{display:block;color:var(--muted);font-size:12px}
+  main{flex:1;display:flex;min-height:0}
+  #stage{flex:1;position:relative;min-height:0}
+  svg{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+  .tree{stroke:#d8d3c8;stroke-width:1.4}
+  .web{stroke:#cfc9bd;fill:none}
+  .tie{stroke:var(--lit);stroke-width:1.6;stroke-dasharray:4 4;fill:none;opacity:.8}
+  .tie.back{stroke:var(--warn)}
+  .n text{font-size:12.5px;fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:4px;stroke-linejoin:round;pointer-events:none}
+  .n{cursor:pointer}
+  .n.part rect{fill:#fff;stroke:#cfc9bd;stroke-width:1.2}
+  .n.part text{font-size:14.5px;font-weight:600;stroke:none}
+  .n.part text.pc{font-size:11.5px;font-weight:400;fill:var(--muted)}
+  .n.part.open rect{fill:var(--lit-soft);stroke:var(--lit)}
+  .n.part.open text{fill:var(--lit)}
+  .n.layer circle{fill:#fff;stroke:var(--lit);stroke-width:2}
+  .n.layer text{font-weight:600}
+  .n.file circle{fill:#efece5;stroke:#b9b2a3;stroke-width:1.2}
+  .n.file.open circle{fill:var(--lit-soft);stroke:var(--lit)}
+  .n.sym circle{fill:var(--lit);stroke:var(--lit);stroke-width:2}
+  .n.sym.nc circle{fill:#fff;stroke:var(--warn)}
+  .n.sym text{font-size:11.5px}
+  .n.sel rect,.n.sel circle{stroke:var(--ink)!important;stroke-width:3!important}
+  .n.dim{opacity:.35}
+  .hint{position:absolute;left:12px;bottom:12px;font-size:12px;color:var(--muted);background:rgba(255,253,249,.9);padding:6px 10px;border-radius:8px;border:1px solid var(--line)}
+  .tools{position:absolute;right:12px;top:12px;display:flex;gap:6px}
+  .tools button,.panel button.act{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;min-height:36px}
+  .panel{width:400px;border-left:1px solid var(--line);background:var(--card);overflow:auto;padding:16px 18px 28px}
+  .panel .kind{font-size:12px;color:var(--muted)}
+  .panel h2{font-size:19px;margin:2px 0 8px;line-height:1.25;overflow-wrap:anywhere}
+  .desc{white-space:pre-wrap;margin:0 0 12px}
+  .nc-note{color:var(--warn);font-style:italic;margin:0 0 12px}
+  .nc-note::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid var(--warn);margin-right:6px;vertical-align:0}
+  .vs{color:var(--lit);margin-left:6px}
+  .where{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-bottom:10px}
+  .meter{height:8px;background:var(--warn-soft);border-radius:4px;overflow:hidden;margin:4px 0 2px}
+  .meter i{display:block;height:100%;background:var(--lit)}
+  .panel h3{font-size:13px;margin:16px 0 6px;color:var(--muted);font-weight:600}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chips button{font:inherit;font-size:12.5px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 10px;cursor:pointer;min-height:32px}
+  .chips button:hover{border-color:var(--lit)}
+  .list button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:7px 2px;font:inherit;font-size:13.5px;cursor:pointer}
+  .list button:hover{background:var(--lit-soft)}
+  pre{background:var(--code);border-radius:8px;padding:10px 0;font:12px/1.5 Consolas,"Cascadia Mono",monospace;overflow:auto;max-height:52vh;margin:6px 0 0}
+  pre span.ln{display:inline-block;width:3.2em;text-align:right;padding-right:10px;color:#a59f92;user-select:none}
+  pre .cm{color:#3d6b5f}
+  .empty{color:var(--muted)}
+  .loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted)}
+  @media (max-width:760px){
+    main{flex-direction:column}
+    .panel{width:auto;border-left:0;border-top:1px solid var(--line);height:45vh;flex:none}
+    .search input{width:160px}
+    .hits{width:280px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>__PROJECT__ · code map</h1>
+  <span class="sum" id="sum">Loading the map…</span>
+  <span class="legend"><span><span class="dot c"></span>has a comment</span><span><span class="dot n"></span>not commented</span></span>
+  <div class="search"><input id="q" type="search" placeholder="Find a file or function" aria-label="Find a file or function" autocomplete="off"><div class="hits" id="hits"></div></div>
+</header>
+<main>
+  <div id="stage">
+    <div class="loading" id="loading">Loading the map…</div>
+    <svg id="svg" aria-label="Map of the app's code"></svg>
+    <div class="tools"><button id="fit">Fit to screen</button><button id="reset">Close all</button></div>
+    <div class="hint">Tap a part to grow it · drag to move · scroll or pinch to zoom</div>
+  </div>
+  <aside class="panel" id="panel">
+    <div class="kind">How to read this</div>
+    <h2>Your app, one layer at a time</h2>
+    <p class="desc">Each box is a part of the app, named the way you'd describe it. Tap one and it grows into its screens, the pieces those screens are made of, and the work done behind the scenes. Tap again to reach single functions and read the actual code.
+
+Green dots have a comment written by whoever (or whichever AI) wrote the code. Orange rings have none: nobody explained them.</p>
+  </aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DATA = /*__DATA__*/null;
+let LAYERS = [];
+const vsLink = (p, line) => location.protocol === "file:" ? ` <a class="vs" href="vscode://file/${encodeURI(D.root + "/" + p)}:${line}">Open in VS Code</a>` : "";
+const fileLabel = p => { const parts = p.split("/"); let b = parts.pop().replace(/\.(tsx?|mjs|js)$/, "");
+  if (["page","layout","route","loading","error","index","not-found"].includes(b)) b = (parts.pop()||"").replace(/[()\[\]]/g,"") + " " + b;
+  return b; };
+const symLabel = s => s.replace(/\(\)$/, "");
+
+let gWeb, D, svg, gRoot, gTree, gTie, gNode, sim, zoom;
+const open = new Set(), nodes = new Map();
+let sel = null, webData = [];
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem("codemap-pos") || "{}"); } catch (e) {}
+const savePos = () => { try { const o = {}; nodes.forEach((n,k)=>{ if (n.fx != null) o[k] = [n.fx|0, n.fy|0]; }); localStorage.setItem("codemap-pos", JSON.stringify(o)); } catch (e) {} };
+
+// ---------- model ----------
+function children(key) {
+  const [t, a, b] = key.split(":");
+  if (t === "p") { const P = D.parts.find(p => p.id === a);
+    return LAYERS.filter(([l]) => P.files.some(f => D.files[f].layer === l)).map(([l]) => "l:" + a + ":" + l); }
+  if (t === "l") return D.parts.find(p => p.id === a).files.filter(f => D.files[f].layer === b).map(f => "f:" + f);
+  if (t === "f") return D.files[+a].s.map(s => "s:" + s);
+  return [];
+}
+function parentOf(key) {
+  const [t, a] = key.split(":");
+  if (t === "l") return "p:" + a;
+  if (t === "f") { const f = D.files[+a]; return "l:" + f.part + ":" + f.layer; }
+  if (t === "s") return "f:" + D.syms[+a].f;
+  return null;
+}
+function info(key) {
+  const [t, a, b] = key.split(":");
+  if (t === "p") { const P = D.parts.find(p => p.id === a); return { type:"part", label:P.name, P }; }
+  if (t === "l") { const L = LAYERS.find(l => l[0] === b); const n = D.parts.find(p => p.id === a).files.filter(f => D.files[f].layer === b).length;
+    return { type:"layer", label:L[1] + " · " + n, L }; }
+  if (t === "f") { const F = D.files[+a]; return { type:"file", label:fileLabel(F.p), F, id:+a }; }
+  const S = D.syms[+a]; return { type:"sym", label:symLabel(S.n), S, id:+a, nc:!S.d };
+}
+// visible node that stands for a file / symbol right now
+function liftFile(f) { const F = D.files[f]; const lk = "l:" + F.part + ":" + F.layer;
+  if (open.has(lk)) return "f:" + f; if (open.has("p:" + F.part)) return lk; return "p:" + F.part; }
+function liftSym(s) { const f = D.syms[s].f; return open.has("f:" + f) ? "s:" + s : liftFile(f); }
+
+function visibleKeys() {
+  const out = D.parts.map(p => "p:" + p.id);
+  const walk = k => { if (!open.has(k)) return; for (const c of children(k)) { out.push(c); walk(c); } };
+  D.parts.forEach(p => walk("p:" + p.id));
+  return out;
+}
+
+// files / syms that a key stands for
+function under(key) {
+  const [t, a, b] = key.split(":");
+  if (t === "p") return { files: D.parts.find(p => p.id === a).files };
+  if (t === "l") return { files: D.parts.find(p => p.id === a).files.filter(f => D.files[f].layer === b) };
+  if (t === "f") return { files: [+a] };
+  return { syms: [+a] };
+}
+// what this node talks to (out) and what talks to it (in), lifted to visible nodes
+function ties(key) {
+  const u = under(key), outC = new Map(), inC = new Map();
+  const add = (m, k, w) => { if (k !== key && !isAncestor(k, key) && !isAncestor(key, k)) m.set(k, (m.get(k)||0) + w); };
+  if (u.files) { const fs = new Set(u.files);
+    for (const [x, y, w] of D.fe) { if (fs.has(x) && !fs.has(y)) add(outC, liftFile(y), w); if (fs.has(y) && !fs.has(x)) add(inC, liftFile(x), w); } }
+  else { const s = u.syms[0];
+    for (const [x, y] of D.se) { if (x === s) add(outC, liftSym(y), 1); if (y === s) add(inC, liftSym(x), 1); } }
+  const top = m => [...m].sort((p, q) => q[1] - p[1]).slice(0, 14);
+  return { out: top(outC), inn: top(inC) };
+}
+function isAncestor(a, k) { let p = parentOf(k); while (p) { if (p === a) return true; p = parentOf(p); } return false; }
+
+// ---------- drawing ----------
+const R = { part: 0, layer: 16, file: 9, sym: 6 };
+function layoutStart() {
+  const W = svg.node().clientWidth || 900, H = svg.node().clientHeight || 600;
+  const cols = 4, n = D.parts.length;
+  D.parts.forEach((p, i) => { const k = "p:" + p.id, r = Math.floor(i / cols), c = i % cols, rows = Math.ceil(n / cols);
+    const off = r % 2 ? 0.5 : 0;
+    const x = ((c + 0.5 + off) / (cols + 0.5)) * W, y = ((r + 0.5) / rows) * H;
+    const sp = saved[k]; const node = nodes.get(k) || { key: k };
+    node.x = sp ? sp[0] : x; node.y = sp ? sp[1] : y; if (sp) { node.fx = sp[0]; node.fy = sp[1]; }
+    nodes.set(k, node); });
+}
+function render() {
+  const keys = visibleKeys();
+  const ks = new Set(keys);
+  for (const k of [...nodes.keys()]) if (!ks.has(k)) nodes.delete(k);
+  for (const k of keys) if (!nodes.has(k)) {
+    const p = nodes.get(parentOf(k)) || { x: 0, y: 0 }; const sp = saved[k];
+    const n = { key: k, x: sp ? sp[0] : p.x + (Math.random() - .5) * 40, y: sp ? sp[1] : p.y + (Math.random() - .5) * 40 };
+    if (sp) { n.fx = sp[0]; n.fy = sp[1]; }
+    nodes.set(k, n);
+  }
+  const ns = keys.map(k => Object.assign(nodes.get(k), info(k)));
+  const links = keys.filter(k => parentOf(k)).map(k => ({ source: nodes.get(parentOf(k)), target: nodes.get(k), type: info(k).type }));
+
+  gTree.selectAll("line").data(links, d => d.target.key).join("line").attr("class", "tree");
+
+  const g = gNode.selectAll("g.n").data(ns, d => d.key).join(enter => {
+    const e = enter.append("g").attr("class", d => "n " + d.type).attr("tabindex", 0).attr("role", "button");
+    e.each(function (d) { const s = d3.select(this);
+      if (d.type === "part") { s.append("rect").attr("rx", 9); s.append("text").attr("text-anchor", "middle").attr("dy", "-0.15em").text(d.label);
+        s.append("text").attr("class", "pc").attr("text-anchor", "middle").attr("dy", "1.25em").text(Math.round(100 * d.P.commented / d.P.syms) + "% commented"); }
+      else { s.append("circle").attr("r", R[d.type]);
+        s.append("text").attr("x", R[d.type] + 5).attr("dy", "0.35em").text(d.label); } });
+    e.filter(d => d.type === "part").each(function () { const w = Math.max(...[...this.querySelectorAll("text")].map(t => t.getBBox().width));
+      d3.select(this).select("rect").attr("x", -w / 2 - 14).attr("y", -22).attr("width", w + 28).attr("height", 46); });
+    e.on("click", (ev, d) => { if (ev.defaultPrevented) return; choose(d.key, true); })
+     .on("keydown", (ev, d) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); choose(d.key, true); } })
+     .call(d3.drag().on("start", (ev, d) => { if (!ev.active) sim.alphaTarget(.2).restart(); d.fx = d.x; d.fy = d.y; })
+       .on("drag", (ev, d) => { d.fx = ev.x; d.fy = ev.y; })
+       .on("end", (ev, d) => { if (!ev.active) sim.alphaTarget(0); savePos(); }));
+    return e; });
+  g.classed("open", d => open.has(d.key)).classed("nc", d => !!d.nc).classed("sel", d => d.key === sel);
+  g.select("title").remove();
+  g.append("title").text(d => d.type === "sym" ? (d.nc ? "Not commented" : d.S.d.slice(0, 200)) : d.label);
+
+  const pw = new Map();
+  for (const [x, y, w] of D.fe) { const a = D.files[x].part, b = D.files[y].part; if (a === b) continue;
+    const k = a < b ? a + "|" + b : b + "|" + a; pw.set(k, (pw.get(k) || 0) + w); }
+  const keep = new Set();
+  D.parts.forEach(p => [...pw].filter(([k]) => k.split("|").includes(p.id)).sort((x, y) => y[1] - x[1]).slice(0, 2).forEach(([k]) => keep.add(k)));
+  const mx = Math.max(...pw.values());
+  webData = [...keep].map(k => { const [a, b] = k.split("|"); return { a: nodes.get("p:" + a), b: nodes.get("p:" + b), w: pw.get(k) }; });
+  gWeb.selectAll("line").data(webData, d => d.a.key + d.b.key).join("line").attr("class", "web").attr("stroke-width", d => 1 + 4 * d.w / mx);
+  sim.force("web").links(webData.map(d => ({ source: d.a, target: d.b })));
+  sim.nodes(ns);
+  sim.force("link").links(links);
+  sim.alpha(.6).restart();
+  drawTies();
+}
+function drawTies() {
+  let data = [];
+  if (sel && nodes.has(sel)) { const t = ties(sel);
+    data = t.out.filter(([k]) => nodes.has(k)).map(([k]) => ({ a: sel, b: k, back: false }))
+      .concat(t.inn.filter(([k]) => nodes.has(k)).map(([k]) => ({ a: k, b: sel, back: true }))); }
+  gTie.selectAll("path").data(data, d => d.a + ">" + d.b).join("path").attr("class", d => "tie" + (d.back ? " back" : ""));
+  const linked = new Set(data.flatMap(d => [d.a, d.b]));
+  gNode.selectAll("g.n").classed("dim", d => sel && data.length && !linked.has(d.key) && d.key !== sel && !isAncestor(d.key, sel) && !isAncestor(sel, d.key));
+  tick();
+}
+function tick() {
+  gWeb.selectAll("line").attr("x1", d => d.a.x).attr("y1", d => d.a.y).attr("x2", d => d.b.x).attr("y2", d => d.b.y);
+  gTree.selectAll("line").attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+  gNode.selectAll("g.n").attr("transform", d => `translate(${d.x},${d.y})`);
+  gTie.selectAll("path").attr("d", d => { const a = nodes.get(d.a), b = nodes.get(d.b); if (!a || !b) return null;
+    const mx = (a.x + b.x) / 2 + (b.y - a.y) * .15, my = (a.y + b.y) / 2 - (b.x - a.x) * .15;
+    return `M${a.x},${a.y}Q${mx},${my} ${b.x},${b.y}`; });
+}
+
+// ---------- choosing a node ----------
+function choose(key, toggle) {
+  const t = key[0];
+  if (t !== "s") {
+    if (toggle && sel === key && open.has(key)) closeTree(key); else open.add(key);
+  }
+  sel = key;
+  render();
+  showPanel(key);
+  setTimeout(() => { const n = nodes.get(key); if (n) svg.transition().duration(450).call(zoom.translateTo, n.x, n.y); }, 300);
+}
+function closeTree(key) { open.delete(key); for (const k of [...open]) if (isAncestor(key, k)) open.delete(k); }
+function reveal(key) { let p = parentOf(key); while (p) { open.add(p); p = parentOf(p); } }
+function go(key) {
+  reveal(key); sel = key; if (key[0] !== "s") open.add(key);
+  render(); showPanel(key);
+  setTimeout(() => { const n = nodes.get(key); if (n) svg.transition().duration(500).call(zoom.translateTo, n.x, n.y); }, 350);
+}
+
+function codeBlock(text, first, mark) {
+  return "<pre>" + text.split("\n").map((l, i) => `<span class="ln">${first + i}</span>${/^\s*(\/\/|\/\*|\*)/.test(l) ? `<span class="cm">${esc(l)}</span>` : esc(l)}`).join("\n") + "</pre>";
+}
+function chipList(title, arr) {
+  if (!arr.length) return "";
+  return `<h3>${title}</h3><div class="chips">${arr.map(([k]) => `<button data-go="${esc(k)}">${esc(info(k).label)}</button>`).join("")}</div>`;
+}
+function pctBar(c, n) { const p = n ? Math.round(100 * c / n) : 0;
+  return `<div class="meter"><i style="width:${p}%"></i></div><div class="where">${c} of ${n} functions have a comment (${p}%)</div>`; }
+
+function showPanel(key) {
+  const d = info(key), t = ties(key), P = $("panel");
+  let h = "";
+  if (d.type === "part") {
+    h = `<div class="kind">Part of the app</div><h2>${esc(d.label)}</h2><p class="desc">${esc(d.P.d)}</p>
+      <div class="where">${d.P.files.length} files</div>${pctBar(d.P.commented, d.P.syms)}
+      ${chipList("Uses", t.out)}${chipList("Used by", t.inn)}
+      <h3>Inside</h3><div class="list">${children(key).map(k => `<button data-go="${esc(k)}">${esc(info(k).label)}</button>`).join("")}</div>`;
+  } else if (d.type === "layer") {
+    const fs = under(key).files, ss = fs.flatMap(f => D.files[f].s), c = ss.filter(s => D.syms[s].d).length;
+    h = `<div class="kind">${esc(info(parentOf(key)).label)}</div><h2>${esc(d.L[1])}</h2><p class="desc">${esc(d.L[2])}</p>${pctBar(c, ss.length)}
+      ${chipList("Uses", t.out)}${chipList("Used by", t.inn)}
+      <h3>Files</h3><div class="list">${fs.map(f => `<button data-go="f:${f}"><span class="dot ${D.files[f].d ? "c" : "n"}"></span>${esc(fileLabel(D.files[f].p))}</button>`).join("")}</div>`;
+  } else if (d.type === "file") {
+    const F = d.F, c = F.s.filter(s => D.syms[s].d).length;
+    h = `<div class="kind">File</div><h2>${esc(d.label)}</h2><div class="where">${esc(F.p)} · ${F.lines} lines${vsLink(F.p, 1)}</div>
+      ${F.d ? `<p class="desc">${esc(F.d)}</p>` : `<p class="nc-note">Not commented</p>`}
+      ${F.s.length ? pctBar(c, F.s.length) : ""}
+      ${chipList("Uses", t.out)}${chipList("Used by", t.inn)}
+      ${F.s.length ? `<h3>Functions</h3><div class="list">${F.s.map(s => `<button data-go="s:${s}"><span class="dot ${D.syms[s].d ? "c" : "n"}"></span>${esc(symLabel(D.syms[s].n))}</button>`).join("")}</div>` : ""}
+      <h3>The code${F.lines > F.code.split("\n").length ? " (first " + F.code.split("\n").length + " lines)" : ""}</h3>${codeBlock(F.code, 1)}`;
+  } else {
+    const S = d.S, F = D.files[S.f], lines = F.code.split("\n");
+    const code = S.a <= lines.length ? lines.slice(S.a - 1, Math.min(S.b, lines.length)).join("\n") : "(beyond the first lines kept in this map)";
+    h = `<div class="kind">Function in <button class="act" data-go="f:${S.f}">${esc(fileLabel(F.p))}</button></div><h2>${esc(d.label)}</h2>
+      <div class="where">${esc(F.p)} · line ${S.a}${vsLink(F.p, S.a)}</div>
+      ${S.d ? `<p class="desc">${esc(S.d)}</p>` : `<p class="nc-note">Not commented</p>`}
+      ${chipList("Calls", t.out)}${chipList("Called by", t.inn)}
+      <h3>The code</h3>${codeBlock(code, S.a)}`;
+  }
+  P.innerHTML = h; P.scrollTop = 0;
+}
+
+// ---------- search ----------
+function setupSearch() {
+  const idx = D.files.map((f, i) => ({ k: "f:" + i, t: fileLabel(f.p), s: f.p }))
+    .concat(D.syms.map((s, i) => ({ k: "s:" + i, t: symLabel(s.n), s: D.files[s.f].p })));
+  const q = $("q"), hits = $("hits");
+  q.addEventListener("input", () => {
+    const v = q.value.trim().toLowerCase(); if (v.length < 2) { hits.style.display = "none"; return; }
+    const r = idx.filter(x => x.t.toLowerCase().includes(v)).slice(0, 12);
+    hits.innerHTML = r.length ? r.map(x => `<button data-go="${x.k}">${esc(x.t)}<small>${esc(x.s)}</small></button>`).join("") : `<div class="empty" style="padding:10px">No match</div>`;
+    hits.style.display = "block"; });
+  document.addEventListener("click", e => { if (!e.target.closest(".search")) hits.style.display = "none"; });
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (!b) return;
+  $("hits").style.display = "none"; go(b.dataset.go); });
+
+// ---------- start ----------
+function fit() {
+  const b = gRoot.node().getBBox(), W = svg.node().clientWidth, H = svg.node().clientHeight;
+  if (!b.width) return; const s = Math.min(1.6, .9 / Math.max(b.width / W, b.height / H));
+  svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - s * (b.x + b.width / 2), H / 2 - s * (b.y + b.height / 2)).scale(s));
+}
+function start() {
+  svg = d3.select("#svg");
+  gRoot = svg.append("g"); gWeb = gRoot.append("g"); gTree = gRoot.append("g"); gTie = gRoot.append("g"); gNode = gRoot.append("g");
+  zoom = d3.zoom().scaleExtent([.15, 4]).on("zoom", e => gRoot.attr("transform", e.transform));
+  svg.call(zoom).on("dblclick.zoom", null);
+  const dist = { layer: 100, file: 85, sym: 50 };
+  sim = d3.forceSimulation().force("link", d3.forceLink().distance(l => dist[l.type] || 60).strength(.9))
+    .force("charge", d3.forceManyBody().strength(d => d.type === "part" ? -500 : d.type === "layer" ? -260 : -130).distanceMax(420))
+    .force("web", d3.forceLink().distance(260).strength(.05))
+    .force("x", d3.forceX(() => (svg.node().clientWidth || 900) / 2).strength(d => d.type === "part" ? .04 : 0))
+    .force("y", d3.forceY(() => (svg.node().clientHeight || 600) / 2).strength(d => d.type === "part" ? .05 : 0))
+    .force("collide", d3.forceCollide(d => d.type === "part" ? 80 : d.type === "layer" ? 40 : d.type === "file" ? 30 : 18))
+    .on("tick", tick);
+  LAYERS = D.layers;
+  layoutStart(); render(); setupSearch();
+  const n = D.syms.length, c = D.syms.filter(s => s.d).length;
+  $("sum").textContent = `${D.files.length} files · ${n.toLocaleString()} functions · ${Math.round(100 * c / n)}% have a comment explaining them`;
+  $("fit").onclick = fit;
+  $("reset").onclick = () => { open.clear(); sel = null; render(); fit(); };
+  $("loading").remove();
+  setTimeout(fit, 600);
+}
+if (DATA) { D = DATA; start(); } else { $("loading").textContent = "This map has no data. Build it again with the code-map skill."; }
+}
+</script>
+</body>
+</html>

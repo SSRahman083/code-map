@@ -1,0 +1,10 @@
+{
+  "name": "code-map",
+  "version": "0.1.0",
+  "description": "A clickable map of an app's code for people who don't read code: parts of the app in its own words, growing on tap into screens, pieces, behind-the-scenes work and helpers, then files and functions with their comments beside the real code. Built with graphify's free code-only mode: no AI tokens. Reads only; never edits your code.",
+  "author": { "name": "SSRahman083" },
+  "homepage": "https://github.com/SSRahman083/code-map",
+  "repository": "https://github.com/SSRahman083/code-map",
+  "license": "MIT",
+  "keywords": ["code-map", "visualization", "codebase", "learning", "non-technical", "comments", "graphify"]
+}
