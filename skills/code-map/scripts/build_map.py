@@ -8,7 +8,7 @@ Uses graphify's AST extraction ONLY (`graphify update --no-cluster`): no LLM, no
 Code is copied to a temporary folder first, so nothing is written into the repo except --out.
 Descriptions come only from the code's own comments; anything without one says "Not commented".
 """
-import argparse, collections, datetime, hashlib, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, collections, concurrent.futures, datetime, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -92,12 +92,17 @@ def clean(lines):
 
 
 def comment_above(lines, idx):
+    return comment_above_span(lines, idx)[0]
+
+
+def comment_above_span(lines, idx):
+    """(comment text, [1-based line numbers of the comment]) for the block right above line idx (0-based)."""
     i = idx - 1
     while i >= 0 and lines[i].strip().startswith("@"):  # decorators
         i -= 1
     if i < 0:
-        return ""
-    s, block = lines[i].strip(), []
+        return "", []
+    s, block, last = lines[i].strip(), [], i
     if s.endswith("*/"):
         while i >= 0:
             block.insert(0, lines[i])
@@ -108,7 +113,10 @@ def comment_above(lines, idx):
         lead = "//" if s.startswith("//") else "#"
         while i >= 0 and lines[i].strip().startswith(lead):
             block.insert(0, lines[i]); i -= 1
-    return clean(block)
+        i += 1
+    if not block:
+        return "", []
+    return clean(block), list(range(max(i, 0) + 1, last + 2))
 
 
 def docstring_below(lines, idx):
@@ -233,11 +241,64 @@ def compare_with_last_build(out_dir, F, S):
     for f in F:
         f.pop("_h", None)
     for s in S:
-        s.pop("_body", None)
+        s.pop("_body", None); s.pop("_cs", None)
     return recap
 
 
-def cmd_build(repo, cfg_path, out_dir):
+def blame_times(repo, path):
+    """{line number: unix time it was last changed} from git blame; uncommitted lines count as now."""
+    r = subprocess.run(["git", "blame", "--line-porcelain", "-w", "--", path], cwd=repo,
+                       capture_output=True, text=True, encoding="utf8", errors="replace")
+    if r.returncode != 0:
+        return None
+    times, cur, t = {}, None, None
+    for line in r.stdout.split("\n"):
+        m = re.match(r"^[0-9a-f]{40} \d+ (\d+)", line)
+        if m:
+            cur = int(m.group(1)); continue
+        if line.startswith("author-time "):
+            t = int(line.split()[1])
+        elif line.startswith("\t") and cur is not None:
+            times[cur] = t
+    return times
+
+
+def flag_from_git_history(repo, F, S):
+    """Flag comments that are older than the code they describe, using git's date for every line.
+
+    Free (no tokens) and works on the very first build. A hint, not proof: tidy-ups also count as changes.
+    Marks sym["gs"] = {"c": comment date, "k": code date, "n": lines changed after the comment,
+    "g": days between the comment's last edit and the latest code change}. The map lists the longest gaps first:
+    growing lists (many changed lines) are usually harmless, while a comment left alone for weeks across a
+    rewrite is the likeliest to be wrong.
+    """
+    try:
+        ok = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=repo,
+                            capture_output=True, text=True).stdout.strip() == "true"
+    except OSError:
+        ok = False
+    if not ok:
+        return None
+    want = sorted({s["f"] for s in S if s["d"] and s["_cs"]})
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        blames = dict(zip(want, ex.map(lambda i: blame_times(repo, F[i]["p"]), want)))
+    day = lambda t: datetime.datetime.fromtimestamp(t).strftime("%Y-%m-%d")
+    flagged = 0
+    for s in S:
+        bt = blames.get(s["f"])
+        if not bt or not s["d"] or not s["_cs"]:
+            continue
+        ct = max((bt.get(n, 0) for n in s["_cs"]), default=0)
+        body = [n for n in range(s["a"], s["b"] + 1) if n in bt]
+        later = [bt[n] for n in body if bt[n] > ct + 60]
+        # one changed line in a long function is usually a tidy-up; in a short one it can change the meaning
+        if len(later) >= 2 or (later and len(body) <= 6):
+            s["gs"] = {"c": day(ct), "k": day(max(later)), "n": len(later), "g": round((max(later) - ct) / 86400, 1)}
+            flagged += 1
+    return flagged
+
+
+def cmd_build(repo, cfg_path, out_dir, use_history=True):
     cfg = json.loads(cfg_path.read_text(encoding="utf8"))
     gcmd = graphify_cmd()
     if not gcmd:
@@ -299,8 +360,11 @@ def cmd_build(repo, cfg_path, out_dir):
                 continue  # one-line constants and the like: noise for a reader
             sid = len(S)
             owner[n["id"]] = ("s", sid)
-            d = comment_above(lines, L - 1) or (docstring_below(lines, L - 1) if f.endswith(".py") else "")
-            S.append({"f": fid, "n": n["label"], "a": L, "b": end, "d": d, "_body": "\n".join(lines[L - 1:end])})
+            d, cspan = comment_above_span(lines, L - 1)
+            if not d and f.endswith(".py"):
+                d = docstring_below(lines, L - 1)
+                cspan = list(range(L + 1, L + 1 + max(1, d.count("\n") + 1))) if d else []
+            S.append({"f": fid, "n": n["label"], "a": L, "b": end, "d": d, "_body": "\n".join(lines[L - 1:end]), "_cs": cspan})
             sids.append(sid)
         F.append({"_h": hashlib.sha1(text.encode("utf8")).hexdigest(),
                   "p": f, "part": first(part_re, f), "layer": first(layer_re, f), "d": file_comment(lines),
@@ -331,6 +395,7 @@ def cmd_build(repo, cfg_path, out_dir):
         parts.append({"id": p["id"], "name": p["name"], "d": p.get("desc", ""), "files": fl,
                       "syms": len(ss), "commented": sum(1 for s in ss if S[s]["d"])})
 
+    hist = flag_from_git_history(repo, F, S) if use_history else None
     recap = compare_with_last_build(out_dir, F, S)
 
     data = {"project": cfg.get("project", repo.name), "root": repo.resolve().as_posix(), "recap": recap,
@@ -357,6 +422,10 @@ def cmd_build(repo, cfg_path, out_dir):
               f"{r['syms']['added']} added, {len(r['removedSyms'])} removed; comments maybe out of date: {r['stale']}")
     else:
         print("first build: no recap yet (the next build will show what changed)")
+    if hist is None:
+        print("git history: not a git repo (or --no-history), so no history-based comment flags")
+    else:
+        print(f"git history: {hist} comments are older than code changed after them (may be out of date)")
     print(f"wrote {out_dir / 'index.html'} ({(out_dir / 'index.html').stat().st_size / 1e6:.1f} MB)")
 
 
@@ -367,6 +436,7 @@ if __name__ == "__main__":
     ap.add_argument("--config")
     ap.add_argument("--out")
     ap.add_argument("--include", nargs="*", default=[])
+    ap.add_argument("--no-history", action="store_true", help="skip the git-history check for out-of-date comments")
     a = ap.parse_args()
     if a.cmd == "check":
         c = graphify_cmd()
@@ -378,4 +448,4 @@ if __name__ == "__main__":
     else:
         cfg = Path(a.config) if a.config else repo / "docs" / "code-map" / "parts.json"
         out = Path(a.out) if a.out else repo / "docs" / "code-map"
-        cmd_build(repo, cfg, out)
+        cmd_build(repo, cfg, out, use_history=not a.no_history)

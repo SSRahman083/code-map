@@ -46,6 +46,10 @@ One page, `docs/code-map/index.html`, in your project:
 the AI touched, a blue ring on each of them, the code **before and after**, and a **"comment may be out of date"**
 flag wherever the code changed but its explanation didn't. No git needed, and it sees work that isn't committed yet.
 
+If your project uses git, even the **first** map flags old explanations: git knows when every line was last
+changed, so a function whose code was edited after its comment was written gets the same flag, oldest first.
+It's a hint, not proof (a small tidy-up counts too), so read both before you trust or fix the comment.
+
 You can drag things around (the map remembers), zoom, and search for any file or function. Opened from your own
 computer, every file and function also gets an **Open in VS Code** link.
 

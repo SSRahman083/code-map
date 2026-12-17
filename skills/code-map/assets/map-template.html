@@ -161,7 +161,8 @@ function changedKey(key) {
   if (u.syms) return D.syms[u.syms[0]].c ? 1 : 0;
   return u.files.filter(f => D.files[f].c).length;
 }
-function staleKey(key) { const u = under(key); return u.syms ? !!D.syms[u.syms[0]].st : 0; }
+const isStale = s => !!(s.st || s.gs);
+function staleKey(key) { const u = under(key); return u.syms ? isStale(D.syms[u.syms[0]]) : 0; }
 function info(key) {
   const [t, a, b] = key.split(":");
   if (t === "p") { const P = D.parts.find(p => p.id === a); return { type:"part", label:P.name, P }; }
@@ -342,7 +343,8 @@ function showPanel(key) {
     const code = S.a <= lines.length ? lines.slice(S.a - 1, Math.min(S.b, lines.length)).join("\n") : "(beyond the first lines kept in this map)";
     h = `<div class="kind">Function in <button class="act" data-go="f:${S.f}">${esc(fileLabel(F.p))}</button></div><h2>${esc(d.label)}</h2>
       <div class="where">${esc(F.p)} · line ${S.a}${vsLink(F.p, S.a)}</div>
-      ${S.st ? `<p class="flag s"><b>Comment may be out of date.</b> The code below changed (since ${esc(fmt(S.st))}), but its comment didn't. Check that the comment is still true.</p>` : ""}
+      ${S.st ? `<p class="flag s"><b>Comment may be out of date.</b> The code below changed (since ${esc(fmt(S.st))}), but its comment didn't. Check that the comment is still true.</p>`
+        : S.gs ? `<p class="flag s"><b>Comment may be out of date.</b> The comment was last edited on ${esc(S.gs.c)}, but ${plural(S.gs.n, "line")} of the code changed after that (latest ${esc(S.gs.k)}). Small tidy-ups count too, so read both before trusting the comment.</p>` : ""}
       ${S.d ? `<p class="desc">${esc(S.d)}</p>` : `<p class="nc-note">Not commented</p>`}
       ${S.c === "added" ? `<p class="flag c">New since the last map.</p>` : S.c === "changed" ? `<p class="flag c">Changed since the last map. Open "Before" under the code to compare.</p>` : ""}
       ${chipList("Calls", t.out)}${chipList("Called by", t.inn)}
@@ -355,12 +357,25 @@ function showPanel(key) {
 // ---------- recap ----------
 const fmt = t => { const d = new Date(String(t).replace(" ", "T")); return isNaN(d) ? t : d.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); };
 function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+function staleList() {
+  return D.syms.map((s, i) => [s, i]).filter(([s]) => isStale(s))
+    .sort((a, b) => (b[0].st ? 1e6 : 0) + (b[0].gs ? b[0].gs.g : 0) - (a[0].st ? 1e6 : 0) - (a[0].gs ? a[0].gs.g : 0));
+}
+function showStaleOnly() {
+  const st = staleList(); if (!st.length) return;
+  const P = $("panel");
+  P.innerHTML = `<section class="recap" style="background:var(--warn-soft)"><div class="kind" style="color:var(--warn)">From the code's history</div>
+    <h2>${plural(st.length, "comment")} may be out of date</h2>
+    <p class="desc">The code changed after its comment was written. The ones left alone longest come first:</p>
+    <div class="chips">${st.slice(0, 14).map(([s, i]) => `<button data-go="s:${i}">! ${esc(symLabel(s.n))}</button>`).join("")}</div>
+    ${st.length > 14 ? `<div class="where">and ${st.length - 14} more, marked ! on the map</div>` : ""}</section>` + P.innerHTML;
+}
 function showRecap() {
-  const r = RC(); if (!r) return;
+  const r = RC(); if (!r) { showStaleOnly(); return; }
   const P = $("panel"), guide = P.innerHTML;
   const parts = D.parts.filter(p => r.parts[p.id]).sort((a, b) => r.parts[b.id] - r.parts[a.id]);
   const syms = D.syms.map((s, i) => [s, i]).filter(([s]) => s.c);
-  const stale = D.syms.map((s, i) => [s, i]).filter(([s]) => s.st);
+  const stale = staleList();
   const nf = r.files.changed + r.files.added, nothing = !nf && !r.removedFiles.length;
   const head = nothing ? "Nothing changed" : `${plural(parts.length, "part")} of your app changed`;
   const bits = [r.files.changed && plural(r.files.changed, "file") + " changed", r.files.added && plural(r.files.added, "new file"),
@@ -415,6 +430,7 @@ function start() {
   const n = D.syms.length, c = D.syms.filter(s => s.d).length;
   showRecap();
   if (RC()) document.querySelectorAll(".rl").forEach(e => e.hidden = false);
+  else if (staleList().length) document.querySelectorAll(".rl")[1].hidden = false;
   $("sum").textContent = `${D.files.length} files · ${n.toLocaleString()} functions · ${Math.round(100 * c / n)}% have a comment explaining them`;
   $("fit").onclick = fit;
   $("reset").onclick = () => { open.clear(); sel = null; render(); fit(); };

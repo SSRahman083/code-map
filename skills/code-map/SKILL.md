@@ -75,6 +75,8 @@ From the second build on, the page also shows **what changed since the last buil
 - a blue ring on everything that changed, and a "Before" view of each changed function's previous code,
 - a "!" badge where a function's code changed but its comment didn't: **comment may be out of date**. The flag stays until the comment is updated.
 
+In a git project the very first build already flags old out-of-date comments: git dates every line, so a function whose code was edited after its comment was last touched gets the same "!" badge, with both dates. The list puts the comments left alone longest first. This check is a hint, not proof (a tidy-up or a list that grew also counts), so present these as "worth reading", never as errors. It adds some seconds on large projects; `--no-history` skips it.
+
 Don't delete `snapshot.json` unless the user wants to start the comparison over. If one part holds more than about a third of all files, its `match` rules are too broad or another part is missing: fix parts.json and build again.
 
 ### 4. Show it
