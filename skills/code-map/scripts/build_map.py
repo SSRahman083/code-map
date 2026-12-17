@@ -8,7 +8,7 @@ Uses graphify's AST extraction ONLY (`graphify update --no-cluster`): no LLM, no
 Code is copied to a temporary folder first, so nothing is written into the repo except --out.
 Descriptions come only from the code's own comments; anything without one says "Not commented".
 """
-import argparse, collections, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, collections, datetime, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -155,6 +155,88 @@ def file_comment(lines):
     return clean(block)
 
 
+def norm(code):
+    return "\n".join(l.strip() for l in code.split("\n") if l.strip())
+
+
+def h(text):
+    return hashlib.sha1(text.encode("utf8")).hexdigest()[:16]
+
+
+def compare_with_last_build(out_dir, F, S):
+    """Compare this build with the snapshot the last build saved; mark changes and stale comments.
+
+    Works without git, and sees uncommitted work. Marks, in place:
+      file["c"] / sym["c"] = "added" | "changed"
+      sym["old"] = the function's previous code (changed functions only)
+      sym["st"]  = date since its code changed while its comment did not ("comment may be out of date")
+    Returns the recap summary, or None on the first build. Always writes the new snapshot.
+    """
+    snap_path = out_dir / "snapshot.json"
+    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    try:
+        prev = json.loads(snap_path.read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        prev = None
+
+    seen, keys = collections.Counter(), []
+    for s in S:
+        base = F[s["f"]]["p"] + "::" + s["n"]
+        keys.append(base + "#" + str(seen[base])); seen[base] += 1
+
+    new_files = {f["p"]: f["_h"] for f in F}
+    new_syms = {}
+    for k, s in zip(keys, S):
+        new_syms[k] = {"b": h(norm(s["_body"])), "c": h(s["d"]), "code": s["_body"]}
+
+    recap = None
+    stale_prev = (prev or {}).get("stale", {})
+    stale = {}
+    if prev:
+        pf, ps = prev["files"], prev["syms"]
+        for f in F:
+            if f["p"] not in pf:
+                f["c"] = "added"
+            elif pf[f["p"]] != f["_h"]:
+                f["c"] = "changed"
+        for k, s in zip(keys, S):
+            old = ps.get(k)
+            if old is None:
+                if F[s["f"]]["p"] in pf:
+                    s["c"] = "added"
+                continue
+            body_changed = old["b"] != new_syms[k]["b"]
+            comment_changed = old["c"] != new_syms[k]["c"]
+            if body_changed or comment_changed:
+                s["c"] = "changed"
+                s["old"] = old.get("code", "")
+            if s["d"] and body_changed and not comment_changed:
+                stale[k] = stale_prev.get(k, now)
+            elif s["d"] and not comment_changed and k in stale_prev:
+                stale[k] = stale_prev[k]   # still not updated since it went stale
+        part_changes = collections.Counter(f["part"] for f in F if f.get("c"))
+        recap = {"since": prev.get("built", "?"), "now": now,
+                 "parts": dict(part_changes),
+                 "files": {"changed": sum(f.get("c") == "changed" for f in F), "added": sum(f.get("c") == "added" for f in F)},
+                 "removedFiles": sorted(set(pf) - set(new_files)),
+                 "syms": {"changed": sum(s.get("c") == "changed" for s in S), "added": sum(s.get("c") == "added" for s in S)},
+                 "removedSyms": sorted(k.split("#")[0] for k in set(ps) - set(new_syms)
+                                       if k.split("::")[0] in new_files)[:50],
+                 "stale": len(stale)}
+    for k, s in zip(keys, S):
+        if k in stale:
+            s["st"] = stale[k]
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    snap_path.write_text(json.dumps({"built": now, "files": new_files, "syms": new_syms, "stale": stale},
+                                    ensure_ascii=False, separators=(",", ":")), encoding="utf8")
+    for f in F:
+        f.pop("_h", None)
+    for s in S:
+        s.pop("_body", None)
+    return recap
+
+
 def cmd_build(repo, cfg_path, out_dir):
     cfg = json.loads(cfg_path.read_text(encoding="utf8"))
     gcmd = graphify_cmd()
@@ -218,9 +300,10 @@ def cmd_build(repo, cfg_path, out_dir):
             sid = len(S)
             owner[n["id"]] = ("s", sid)
             d = comment_above(lines, L - 1) or (docstring_below(lines, L - 1) if f.endswith(".py") else "")
-            S.append({"f": fid, "n": n["label"], "a": L, "b": end, "d": d})
+            S.append({"f": fid, "n": n["label"], "a": L, "b": end, "d": d, "_body": "\n".join(lines[L - 1:end])})
             sids.append(sid)
-        F.append({"p": f, "part": first(part_re, f), "layer": first(layer_re, f), "d": file_comment(lines),
+        F.append({"_h": hashlib.sha1(text.encode("utf8")).hexdigest(),
+                  "p": f, "part": first(part_re, f), "layer": first(layer_re, f), "d": file_comment(lines),
                   "s": sids, "code": "\n".join(lines[:max_lines]), "lines": len(lines)})
 
     REL = {"calls", "imports", "imports_from", "references", "indirect_call", "dynamic_import", "re_exports",
@@ -248,7 +331,9 @@ def cmd_build(repo, cfg_path, out_dir):
         parts.append({"id": p["id"], "name": p["name"], "d": p.get("desc", ""), "files": fl,
                       "syms": len(ss), "commented": sum(1 for s in ss if S[s]["d"])})
 
-    data = {"project": cfg.get("project", repo.name), "root": repo.resolve().as_posix(),
+    recap = compare_with_last_build(out_dir, F, S)
+
+    data = {"project": cfg.get("project", repo.name), "root": repo.resolve().as_posix(), "recap": recap,
             "layers": [[l["id"], l["name"], l["desc"]] for l in layers],
             "parts": parts, "files": F, "syms": S,
             "fe": [[a, b, w] for (a, b), w in fe.items()], "se": sorted(se)}
@@ -265,6 +350,13 @@ def cmd_build(repo, cfg_path, out_dir):
     for p in parts:
         print(f"  {p['name'][:28]:28} files {len(p['files']):4}  functions {p['syms']:5}  "
               f"commented {round(100 * p['commented'] / max(p['syms'], 1))}%")
+    if recap:
+        r = recap
+        print(f"since last build ({r['since']}): {len(r['parts'])} parts changed, {r['files']['changed']} files changed, "
+              f"{r['files']['added']} added, {len(r['removedFiles'])} removed; functions {r['syms']['changed']} changed, "
+              f"{r['syms']['added']} added, {len(r['removedSyms'])} removed; comments maybe out of date: {r['stale']}")
+    else:
+        print("first build: no recap yet (the next build will show what changed)")
     print(f"wrote {out_dir / 'index.html'} ({(out_dir / 'index.html').stat().st_size / 1e6:.1f} MB)")
 
 

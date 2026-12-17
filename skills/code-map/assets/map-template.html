@@ -7,7 +7,7 @@
 <meta name="claude:search" content="An interactive map of an app's code for people who don't code. Parts of the app grow, on tap, into screens, screen pieces, behind-the-scenes work and helpers, then files and functions, each with its own comment or a 'not commented' mark and the actual code.">
 <style>
   :root{color-scheme:light;--paper:#f6f4ef;--card:#fffdf9;--ink:#1d1f1e;--muted:#6b6f6c;--line:#e3dfd6;
-    --lit:#1f6f5c;--lit-soft:#e3f0ec;--warn:#a4560c;--warn-soft:#fbefe2;--code:#f3f1ec}
+    --lit:#1f6f5c;--lit-soft:#e3f0ec;--chg:#2f5fb3;--chg-soft:#e6edf9;--warn:#a4560c;--warn-soft:#fbefe2;--code:#f3f1ec}
   *{box-sizing:border-box;min-width:0}
   html,body{height:100%}
   body{margin:0;background:var(--paper);color:var(--ink);overflow:hidden;
@@ -47,7 +47,21 @@
   .n.sym circle{fill:var(--lit);stroke:var(--lit);stroke-width:2}
   .n.sym.nc circle{fill:#fff;stroke:var(--warn)}
   .n.sym text{font-size:11.5px}
-  .n.sel rect,.n.sel circle{stroke:var(--ink)!important;stroke-width:3!important}
+  .n circle.halo{fill:none!important;stroke:var(--chg)!important;stroke-width:2.5!important}
+  .n.part.chg rect{stroke:var(--chg);stroke-width:2.2}
+  .n text tspan.cc{fill:var(--chg);font-weight:600}
+  .n .badge circle{fill:var(--warn);stroke:#fff;stroke-width:1.5}
+  .n .badge text{fill:#fff;stroke:none;font-size:10px;font-weight:700}
+  .dot.g{background:#fff;border:2px solid var(--chg)} .dot.s{background:var(--warn)}
+  .recap{background:var(--chg-soft);border-radius:10px;padding:14px;margin-bottom:16px}
+  .recap .kind{color:var(--chg)}
+  .recap h2{font-size:17px}
+  .recap .chips button{border-color:#c9d6ee}
+  .flag{border-radius:8px;padding:9px 11px;margin:0 0 12px;font-size:14px}
+  .flag.c{background:var(--chg-soft);color:#21457f}
+  .flag.s{background:var(--warn-soft);color:#7a3f08}
+  details.before{margin-top:10px} details.before summary{cursor:pointer;color:var(--chg);font-size:13px}
+  .n.sel rect,.n.sel circle:not(.halo){stroke:var(--ink)!important;stroke-width:3!important}
   .n.dim{opacity:.35}
   .hint{position:absolute;left:12px;bottom:12px;font-size:12px;color:var(--muted);background:rgba(255,253,249,.9);padding:6px 10px;border-radius:8px;border:1px solid var(--line)}
   .tools{position:absolute;right:12px;top:12px;display:flex;gap:6px}
@@ -86,7 +100,7 @@
 <header>
   <h1>__PROJECT__ · code map</h1>
   <span class="sum" id="sum">Loading the map…</span>
-  <span class="legend"><span><span class="dot c"></span>has a comment</span><span><span class="dot n"></span>not commented</span></span>
+  <span class="legend"><span><span class="dot c"></span>has a comment</span><span><span class="dot n"></span>not commented</span><span class="rl" hidden><span class="dot g"></span>changed since last map</span><span class="rl" hidden><span class="dot s"></span>comment may be out of date</span></span>
   <div class="search"><input id="q" type="search" placeholder="Find a file or function" aria-label="Find a file or function" autocomplete="off"><div class="hits" id="hits"></div></div>
 </header>
 <main>
@@ -140,6 +154,14 @@ function parentOf(key) {
   if (t === "s") return "f:" + D.syms[+a].f;
   return null;
 }
+const RC = () => D.recap || null;
+function changedKey(key) {
+  if (!RC()) return 0;
+  const u = under(key);
+  if (u.syms) return D.syms[u.syms[0]].c ? 1 : 0;
+  return u.files.filter(f => D.files[f].c).length;
+}
+function staleKey(key) { const u = under(key); return u.syms ? !!D.syms[u.syms[0]].st : 0; }
 function info(key) {
   const [t, a, b] = key.split(":");
   if (t === "p") { const P = D.parts.find(p => p.id === a); return { type:"part", label:P.name, P }; }
@@ -212,8 +234,12 @@ function render() {
     const e = enter.append("g").attr("class", d => "n " + d.type).attr("tabindex", 0).attr("role", "button");
     e.each(function (d) { const s = d3.select(this);
       if (d.type === "part") { s.append("rect").attr("rx", 9); s.append("text").attr("text-anchor", "middle").attr("dy", "-0.15em").text(d.label);
-        s.append("text").attr("class", "pc").attr("text-anchor", "middle").attr("dy", "1.25em").text(Math.round(100 * d.P.commented / d.P.syms) + "% commented"); }
-      else { s.append("circle").attr("r", R[d.type]);
+        const pc = s.append("text").attr("class", "pc").attr("text-anchor", "middle").attr("dy", "1.25em").text(Math.round(100 * d.P.commented / Math.max(d.P.syms, 1)) + "% commented");
+        const n = changedKey(d.key); if (n) pc.append("tspan").attr("class", "cc").text(` · ${n} changed`); }
+      else { if (changedKey(d.key)) s.append("circle").attr("class", "halo").attr("r", R[d.type] + 4);
+        s.append("circle").attr("r", R[d.type]);
+        if (staleKey(d.key)) { const b = s.append("g").attr("class", "badge").attr("transform", `translate(${-R[d.type] - 3},${-R[d.type] - 3})`);
+          b.append("circle").attr("r", 6.5); b.append("text").attr("text-anchor", "middle").attr("dy", "0.36em").text("!"); }
         s.append("text").attr("x", R[d.type] + 5).attr("dy", "0.35em").text(d.label); } });
     e.filter(d => d.type === "part").each(function () { const w = Math.max(...[...this.querySelectorAll("text")].map(t => t.getBBox().width));
       d3.select(this).select("rect").attr("x", -w / 2 - 14).attr("y", -22).attr("width", w + 28).attr("height", 46); });
@@ -223,7 +249,7 @@ function render() {
        .on("drag", (ev, d) => { d.fx = ev.x; d.fy = ev.y; })
        .on("end", (ev, d) => { if (!ev.active) sim.alphaTarget(0); savePos(); }));
     return e; });
-  g.classed("open", d => open.has(d.key)).classed("nc", d => !!d.nc).classed("sel", d => d.key === sel);
+  g.classed("chg", d => !!changedKey(d.key)).classed("open", d => open.has(d.key)).classed("nc", d => !!d.nc).classed("sel", d => d.key === sel);
   g.select("title").remove();
   g.append("title").text(d => d.type === "sym" ? (d.nc ? "Not commented" : d.S.d.slice(0, 200)) : d.label);
 
@@ -306,6 +332,7 @@ function showPanel(key) {
     const F = d.F, c = F.s.filter(s => D.syms[s].d).length;
     h = `<div class="kind">File</div><h2>${esc(d.label)}</h2><div class="where">${esc(F.p)} · ${F.lines} lines${vsLink(F.p, 1)}</div>
       ${F.d ? `<p class="desc">${esc(F.d)}</p>` : `<p class="nc-note">Not commented</p>`}
+      ${F.c ? `<p class="flag c">${F.c === "added" ? "New file since the last map." : "Changed since the last map."}</p>` : ""}
       ${F.s.length ? pctBar(c, F.s.length) : ""}
       ${chipList("Uses", t.out)}${chipList("Used by", t.inn)}
       ${F.s.length ? `<h3>Functions</h3><div class="list">${F.s.map(s => `<button data-go="s:${s}"><span class="dot ${D.syms[s].d ? "c" : "n"}"></span>${esc(symLabel(D.syms[s].n))}</button>`).join("")}</div>` : ""}
@@ -315,11 +342,38 @@ function showPanel(key) {
     const code = S.a <= lines.length ? lines.slice(S.a - 1, Math.min(S.b, lines.length)).join("\n") : "(beyond the first lines kept in this map)";
     h = `<div class="kind">Function in <button class="act" data-go="f:${S.f}">${esc(fileLabel(F.p))}</button></div><h2>${esc(d.label)}</h2>
       <div class="where">${esc(F.p)} · line ${S.a}${vsLink(F.p, S.a)}</div>
+      ${S.st ? `<p class="flag s"><b>Comment may be out of date.</b> The code below changed (since ${esc(fmt(S.st))}), but its comment didn't. Check that the comment is still true.</p>` : ""}
       ${S.d ? `<p class="desc">${esc(S.d)}</p>` : `<p class="nc-note">Not commented</p>`}
+      ${S.c === "added" ? `<p class="flag c">New since the last map.</p>` : S.c === "changed" ? `<p class="flag c">Changed since the last map. Open "Before" under the code to compare.</p>` : ""}
       ${chipList("Calls", t.out)}${chipList("Called by", t.inn)}
-      <h3>The code</h3>${codeBlock(code, S.a)}`;
+      <h3>The code${S.c === "changed" ? " now" : ""}</h3>${codeBlock(code, S.a)}
+      ${S.c === "changed" && S.old ? `<details class="before"><summary>Before (at the last map)</summary>${codeBlock(S.old, S.a)}</details>` : ""}`;
   }
   P.innerHTML = h; P.scrollTop = 0;
+}
+
+// ---------- recap ----------
+const fmt = t => { const d = new Date(String(t).replace(" ", "T")); return isNaN(d) ? t : d.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); };
+function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+function showRecap() {
+  const r = RC(); if (!r) return;
+  const P = $("panel"), guide = P.innerHTML;
+  const parts = D.parts.filter(p => r.parts[p.id]).sort((a, b) => r.parts[b.id] - r.parts[a.id]);
+  const syms = D.syms.map((s, i) => [s, i]).filter(([s]) => s.c);
+  const stale = D.syms.map((s, i) => [s, i]).filter(([s]) => s.st);
+  const nf = r.files.changed + r.files.added, nothing = !nf && !r.removedFiles.length;
+  const head = nothing ? "Nothing changed" : `${plural(parts.length, "part")} of your app changed`;
+  const bits = [r.files.changed && plural(r.files.changed, "file") + " changed", r.files.added && plural(r.files.added, "new file"),
+    r.removedFiles.length && plural(r.removedFiles.length, "file") + " removed"].filter(Boolean).join(", ");
+  const fbits = [r.syms.changed && plural(r.syms.changed, "function") + " changed", r.syms.added && plural(r.syms.added, "new function"),
+    r.removedSyms.length && plural(r.removedSyms.length, "function") + " removed"].filter(Boolean).join(", ");
+  P.innerHTML = `<section class="recap"><div class="kind">Since the last map · ${esc(fmt(r.since))}</div><h2>${head}</h2>
+    ${nothing ? "" : `<p class="desc">${esc(bits)}${fbits ? ". " + esc(fbits) : ""}.</p>`}
+    ${parts.length ? `<div class="chips">${parts.map(p => `<button data-go="p:${p.id}">${esc(p.name)} · ${r.parts[p.id]}</button>`).join("")}</div>` : ""}
+    ${stale.length ? `<h3>Comment may be out of date (${stale.length})</h3><div class="chips">${stale.slice(0, 12).map(([s, i]) => `<button data-go="s:${i}">! ${esc(symLabel(s.n))}</button>`).join("")}</div>` : ""}
+    ${syms.length ? `<h3>Changed functions</h3><div class="chips">${syms.slice(0, 16).map(([s, i]) => `<button data-go="s:${i}">${esc(symLabel(s.n))}${s.c === "added" ? " (new)" : ""}</button>`).join("")}${syms.length > 16 ? `<span class="where">and ${syms.length - 16} more</span>` : ""}</div>` : ""}
+    ${r.removedSyms.length ? `<h3>Removed</h3><div class="where">${r.removedSyms.slice(0, 10).map(k => esc(k.split("::")[1].replace(/\(\)$/, ""))).join(", ")}</div>` : ""}
+  </section>` + guide;
 }
 
 // ---------- search ----------
@@ -359,6 +413,8 @@ function start() {
   LAYERS = D.layers;
   layoutStart(); render(); setupSearch();
   const n = D.syms.length, c = D.syms.filter(s => s.d).length;
+  showRecap();
+  if (RC()) document.querySelectorAll(".rl").forEach(e => e.hidden = false);
   $("sum").textContent = `${D.files.length} files · ${n.toLocaleString()} functions · ${Math.round(100 * c / n)}% have a comment explaining them`;
   $("fit").onclick = fit;
   $("reset").onclick = () => { open.clear(); sel = null; render(); fit(); };

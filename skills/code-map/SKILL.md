@@ -68,7 +68,14 @@ If parts.json already exists, reuse it; change it only when the user asks or new
 python scripts/build_map.py build <repo>
 ```
 
-It copies the code files to a temporary folder (so graphify writes nothing into the repo), reads structure and comments, and writes one self-contained page, `docs/code-map/index.html`. Check the printout: tokens must be 0. If one part holds more than about a third of all files, its `match` rules are too broad or another part is missing: fix parts.json and build again.
+It copies the code files to a temporary folder (so graphify writes nothing into the repo), reads structure and comments, and writes one self-contained page, `docs/code-map/index.html`, plus `docs/code-map/snapshot.json`, which the next build compares against. Check the printout: tokens must be 0.
+
+From the second build on, the page also shows **what changed since the last build** (no git needed; it sees uncommitted work too):
+- a recap card at the top of the side panel: parts changed, files and functions changed, added and removed,
+- a blue ring on everything that changed, and a "Before" view of each changed function's previous code,
+- a "!" badge where a function's code changed but its comment didn't: **comment may be out of date**. The flag stays until the comment is updated.
+
+Don't delete `snapshot.json` unless the user wants to start the comparison over. If one part holds more than about a third of all files, its `match` rules are too broad or another part is missing: fix parts.json and build again.
 
 ### 4. Show it
 
@@ -78,9 +85,10 @@ It copies the code files to a temporary folder (so graphify writes nothing into 
 ### 5. Tell them what it shows
 
 Keep it short and concrete, in this order:
-1. how to use it (tap a part, then a group, a file, a function; drag; search),
-2. the comment share overall and the lowest and highest parts,
-3. at most two things worth a look, each tied to something they can click on the map.
+1. on a rebuild with changes: the recap first, in one line ("3 parts changed: Checkout, Ordering, Shared; 2 comments may be out of date"),
+2. on a first build: how to use it (tap a part, then a group, a file, a function; drag; search),
+3. the comment share overall and the lowest and highest parts,
+4. at most two things worth a look, each tied to something they can click on the map. Out-of-date comments come first: a wrong explanation misleads more than a missing one.
 
 ### 6. Offer the commenting rule (optional, once)
 
@@ -92,8 +100,8 @@ Don't add it yourself. Rebuilding the map later shows whether the share went up.
 
 ## Keeping it current
 
-Run step 3 again after a work session; it rebuilds in seconds to a minute and uses no tokens. Positions the user dragged are remembered in their browser.
+Run step 3 again after each AI work session; it rebuilds in seconds to a minute, uses no tokens, and the recap shows what that session did. If the user wants this after every session without asking, suggest (don't set up unasked) a Claude Code Stop hook or a habit line in their instructions: "after finishing a task, rebuild the code map". Positions the user dragged are remembered in their browser.
 
 ## Not yet built
 
-Recap of what changed after each AI session, plain-language "explain this" on click for uncommented code (would cost tokens, only for what is opened), and flags for comments that went stale when code changed. Don't promise these as available.
+Plain-language "explain this" on click for uncommented code (would cost tokens, only for what is opened). Don't promise it as available.

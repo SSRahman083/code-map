@@ -42,6 +42,10 @@ One page, `docs/code-map/index.html`, in your project:
 | Files | The files in that group. Tap one to read its comment and code |
 | Functions | Each function's comment, or "Not commented", what it calls and what calls it, and its code |
 
+**After each AI work session, rebuild it and it shows what changed:** a recap of which parts, files and functions
+the AI touched, a blue ring on each of them, the code **before and after**, and a **"comment may be out of date"**
+flag wherever the code changed but its explanation didn't. No git needed, and it sees work that isn't committed yet.
+
 You can drag things around (the map remembers), zoom, and search for any file or function. Opened from your own
 computer, every file and function also gets an **Open in VS Code** link.
 
@@ -96,7 +100,7 @@ any name you don't like; the map uses your words. After that, say "rebuild the c
 ## Good to know
 
 - **Your code stays put.** The skill copies your code files to a temporary folder for graphify, and writes only
-  inside `docs/code-map/`. It never edits code, never adds comments for you, and never commits.
+  inside `docs/code-map/` (the page, and a `snapshot.json` it compares the next build against). It never edits code, never adds comments for you, and never commits.
 - **The map page contains your source code.** Treat it like your code: think before sharing it or putting it in
   a public place.
 - **Explanations come only from your code's own comments.** Where there are none, it says "Not commented". It does
@@ -109,9 +113,7 @@ any name you don't like; the map uses your words. After that, say "rebuild the c
 
 ## Coming later
 
-- A short recap after each AI work session: which parts changed, shown on the map.
 - "Explain this" on uncommented code, in plain words, paid for only when you open something.
-- Flags where code changed but its comment didn't, so old explanations don't mislead you.
 
 ## Help test it
 
